@@ -34,7 +34,9 @@ pub enum Link {
     Bluetooth,
 }
 
-/// One USB product id with the protocol values needed to talk to it.
+/// One USB product id with the protocol values needed to talk to it. Field names match the JSON
+/// of `scripts/list-openrazer-mice.py`, so a CI job can diff openrazer against the catalog;
+/// rename a field in both places.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// USB product id.
