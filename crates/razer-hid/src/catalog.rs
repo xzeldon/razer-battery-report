@@ -115,7 +115,7 @@ pub const CATALOG: &[Entry] = &[
     Entry { pid: 0x009C, name: "Razer DeathAdder V2 X HyperSpeed", tid: 0x1F, interface: 0, wait_us: 31_000, charging: Support::Unsupported, serial: Support::Query, serial_tid: None, paired_pid: Support::Unsupported, link: Link::Dongle },
     Entry { pid: 0x009E, name: "Razer Viper Mini SE (Wired)", tid: 0x1F, interface: 0, wait_us: 59_900, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Unsupported, link: Link::Wired },
     Entry { pid: 0x009F, name: "Razer Viper Mini SE (Wireless)", tid: 0x1F, interface: 0, wait_us: 59_900, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Unsupported, link: Link::Dongle },
-    // Values from openrazer PR #2817 (not merged). Untested here: issue #15 asks owners to test.
+    // Values from openrazer PR #2817 (not merged).
     Entry { pid: 0x00A4, name: "Razer Mouse Dock Pro", tid: 0x1F, interface: 0, wait_us: 31_000, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Query, link: Link::Dongle },
     Entry { pid: 0x00A5, name: "Razer Viper V2 Pro (Wired)", tid: 0x1F, interface: 0, wait_us: 31_000, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Unsupported, link: Link::Wired },
     Entry { pid: 0x00A6, name: "Razer Viper V2 Pro (Wireless)", tid: 0x1F, interface: 0, wait_us: 31_000, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Unsupported, link: Link::Dongle },
@@ -163,7 +163,7 @@ pub const CATALOG: &[Entry] = &[
     Entry { pid: 0x00E7, name: "Razer Naga V3 Pro (Wired)", tid: 0x1F, interface: 0, wait_us: 31_000, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Unsupported, link: Link::Wired },
     Entry { pid: 0x00E8, name: "Razer Naga V3 Pro (Wireless)", tid: 0x1F, interface: 3, wait_us: 99_900, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Unsupported, link: Link::Dongle },
     // Values of the Basilisk V4 Pro and openrazer PR #2817; interface 3 as in openrazer's
-    // lighting driver for this dock. Unconfirmed: issue #15 asks an owner to test.
+    // lighting driver for this dock. Not yet tested on this dock.
     Entry { pid: 0x00F1, name: "Razer Mouse Dock V2 Pro", tid: 0x1F, interface: 3, wait_us: 59_900, charging: Support::Query, serial: Support::Query, serial_tid: None, paired_pid: Support::Query, link: Link::Dongle },
 ];
 
@@ -199,6 +199,15 @@ mod tests {
         for entry in CATALOG {
             if entry.serial_tid.is_some() {
                 assert_eq!(entry.serial, Support::Query, "{}", entry.name);
+            }
+        }
+    }
+
+    #[test]
+    fn only_receivers_report_a_paired_mouse() {
+        for entry in CATALOG {
+            if entry.paired_pid == Support::Query {
+                assert_eq!(entry.link, Link::Dongle, "{}", entry.name);
             }
         }
     }

@@ -69,7 +69,9 @@ enum Identity {
 /// The protocol serial of every endpoint that answered, keyed by endpoint path, so the mouse is
 /// asked once. Failed reads are not remembered: a sleeping mouse is asked again on every scan,
 /// which is cheap, and gets its serial the first time it answers. For a mouse dock the cache
-/// also keeps the paired product id, because a serial stays valid only while it does not change.
+/// also keeps the paired product id and drops the serial when that id changes. A mouse swapped
+/// for another of the same model keeps the old serial until the dock reconnects or the app
+/// restarts.
 #[derive(Debug, Default)]
 pub(crate) struct SerialCache {
     serials: HashMap<String, String>,

@@ -72,9 +72,10 @@ pub struct Battery {
     pub charging: Option<bool>,
 }
 
-/// A mouse dock's answer to [`Command::PAIRED_SLOTS`]: a slot count, then three bytes per slot:
-/// an availability flag and the product id of the paired mouse, big endian, `0xFFFF` when the
-/// slot is empty. The dock relays commands only to the mouse in slot 1.
+/// A mouse dock's answer to the paired slots command (class `0x00`, id `0xBF`): a slot count,
+/// then three bytes per slot: an availability flag and the product id of the paired mouse, big
+/// endian, `0xFFFF` when the slot is empty. The dock relays commands only to the mouse in
+/// slot 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairedSlots {
     arguments: Vec<u8>,
@@ -86,8 +87,8 @@ impl PairedSlots {
         &self.arguments
     }
 
-    /// Product id of the mouse in slot 1, whether or not it is in range; `None` when the slot
-    /// is empty or the dock has no slots.
+    /// Product id of the mouse in slot 1, even when the catalog does not know it; `None` when
+    /// the slot is empty or the dock has no slots.
     ///
     /// # Errors
     ///
@@ -117,7 +118,6 @@ impl PairedSlots {
 pub struct Endpoint {
     entry: &'static Entry,
     path: String,
-    /// Product id of the mouse paired to this receiver, when the receiver reports it.
     paired_pid: Option<u16>,
     transports: Vec<Box<dyn Transport>>,
     /// Index of the transport that answered last; tried first next time.
@@ -179,7 +179,7 @@ impl Endpoint {
     }
 
     /// Model name of the mouse behind this endpoint, without the connection suffix. For a
-    /// receiver that reports its paired mouse, the name of that mouse, or `Unknown Razer mouse`.
+    /// receiver that reports its paired mouse, the name of that mouse, or `UNKNOWN_MODEL`.
     pub fn model(&self) -> &'static str {
         match self.entry.paired_pid {
             Support::Unsupported => self.entry.model_name(),
@@ -363,7 +363,7 @@ fn parse_serial(arguments: &[u8]) -> Option<String> {
 mod tests {
     use super::*;
     use crate::catalog;
-    use crate::report::fixtures::{DOCK_PAIRED, DOCK_UNPAIRED, SERIAL_ARGUMENTS};
+    use crate::report::fixtures::{DOCK_EMPTY, DOCK_PAIRED, DOCK_UNPAIRED, SERIAL_ARGUMENTS};
     use crate::transport::mock::{Behavior, MockTransport};
 
     /// `DeathAdder` V4 Pro, wired: tid 0x1f, charging and serial supported.
@@ -428,8 +428,10 @@ mod tests {
 
     #[test]
     fn empty_first_slot_has_no_paired_mouse() {
-        let slots = dock(DOCK_UNPAIRED).paired_slots().unwrap();
-        assert_eq!(slots.pid().unwrap(), None);
+        for reply in [DOCK_UNPAIRED, DOCK_EMPTY] {
+            let slots = dock(reply).paired_slots().unwrap();
+            assert_eq!(slots.pid().unwrap(), None);
+        }
     }
 
     #[test]
