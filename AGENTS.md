@@ -59,6 +59,8 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 pwsh scripts/windows/build-installer.ps1   # portable exe + installer in dist/, needs Inno Setup 6
 cargo build --profile profiling --features razer-battery-report/profile-with-tracy-ondemand
+actionlint                                 # after a change in .github/
+zizmor .github/workflows                   # after a change in .github/
 ```
 
 Profiling builds connect to the Tracy profiler v0.14.1, the version `tracy-client` speaks. Run
@@ -117,20 +119,35 @@ since the previous release by type: breaking changes, `feat`, `fix`, then the re
 ## Releases
 
 Both crates share one version, `[workspace.package] version` in the root `Cargo.toml`. Releases
-are made straight on `master`, without a pull request:
+are made straight on `master`, without a pull request, with Commitizen (`.cz.toml`):
 
 1. Check that the tree is clean, `master` is up to date with `origin` and CI passed on its last
-   commit.
-2. Pick the version from the commit subjects since the last `v*` tag: a breaking change (`!` or
-   `BREAKING CHANGE`) bumps major, any `feat` bumps minor, otherwise patch.
-3. Set the version, run `cargo check` so `Cargo.lock` follows, commit `chore: release X.Y.Z`.
-4. Tag `vX.Y.Z` and push the commit and the tag. The maintainer's git signs tags, so an agent
-   stops after step 3 and hands over `git tag vX.Y.Z -m vX.Y.Z` and
-   `git push origin master vX.Y.Z` instead of running them.
+   commit. Check that `git config commit.gpgsign` is `true` in this clone.
+2. Preview the version: `uvx --from commitizen==4.20.1 cz bump --dry-run`. Commitizen picks it from
+   the commit subjects since the last tag: a breaking change bumps major, `feat` minor, `fix`,
+   `perf` and `refactor` patch. It refuses a release of other types alone, such as dependency
+   updates; add `--increment PATCH` to release them.
+3. Run the same command without `--dry-run`. It sets the version, commits `chore: release X.Y.Z`
+   with every uncommitted change to a tracked file, and signs the tag `vX.Y.Z`.
+4. Push both: `git push --atomic --follow-tags origin master`.
+
+The tag is signed with the maintainer's key, so an agent stops after step 2 and hands over the
+commands of steps 3 and 4.
+
+A ruleset on GitHub rejects unsigned commits on `master`. If step 4 fails for that reason,
+nothing was pushed: run `git tag -d vX.Y.Z`, `git reset --hard HEAD~1` and
+`git config commit.gpgsign true`, then repeat step 3.
 
 The release workflow checks the tag against the version, builds the exe and installer and
 publishes the release with the notes from `scripts/release-notes.py`; a tag with `-` is a
 pre-release.
+
+## Dependencies
+
+Renovate (`.github/renovate.json`) opens one pull request a week that updates `Cargo.lock` to the
+newest compatible versions, security fixes included, and merges it once its checks pass.
+Requirements in `Cargo.toml` are raised by hand. To get that pull request before Monday, tick
+it under "Awaiting Schedule" in the Dependency Dashboard issue that Renovate keeps.
 
 ## Pull requests
 

@@ -3,12 +3,15 @@ name: Lint workflows
 on:
   push:
     branches: [master]
-    paths:
+    paths: &paths
       - ".github/**"
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
