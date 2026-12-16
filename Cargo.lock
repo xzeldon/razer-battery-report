@@ -2082,7 +2082,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "razer-battery-report"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "anyhow",
  "auto-launch",
@@ -2111,7 +2111,7 @@ dependencies = [
 
 [[package]]
 name = "razer-hid"
-version = "1.4.0"
+version = "1.4.1"
 dependencies = [
  "hidapi",
  "log",
