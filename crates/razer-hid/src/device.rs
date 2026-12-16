@@ -5,9 +5,9 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use crate::catalog::{Entry, Link, Support};
+use crate::catalog::{self, Entry, Link, Support};
 use crate::error::{Error, Result};
-use crate::report::{Command, REPORT_LEN, Report, Status};
+use crate::report::{ARGUMENTS_LEN, Command, REPORT_LEN, Report, Status};
 use crate::transport::Transport;
 
 /// How many times a command is sent before giving up on a busy or silent mouse; the same count
@@ -21,6 +21,16 @@ const RAW_BATTERY_FULL: u16 = 255;
 const PERCENT_MAX: u8 = 100;
 /// Index of the argument that carries the battery and charging value.
 const VALUE_ARGUMENT: usize = 1;
+/// Transaction id of [`Command::PAIRED_SLOTS`], as in openrazer PR #2817. Commands that a dock
+/// relays to the mouse use the entry's `tid` instead.
+const PAIRED_SLOTS_TID: u8 = 0x3F;
+/// Bytes per slot in a [`Command::PAIRED_SLOTS`] reply.
+const SLOT_LEN: usize = 3;
+/// Product id of an empty slot.
+const EMPTY_SLOT: u16 = 0xFFFF;
+/// Model name of a mouse on a dock that did not say which mouse it is, or named a mouse that is
+/// not in the catalog.
+const UNKNOWN_MODEL: &str = "Unknown Razer mouse";
 
 /// Held for one request and its answer, so concurrent `Hid` instances never read each other's
 /// answers.
@@ -62,12 +72,53 @@ pub struct Battery {
     pub charging: Option<bool>,
 }
 
+/// A mouse dock's answer to [`Command::PAIRED_SLOTS`]: a slot count, then three bytes per slot:
+/// an availability flag and the product id of the paired mouse, big endian, `0xFFFF` when the
+/// slot is empty. The dock relays commands only to the mouse in slot 1.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PairedSlots {
+    arguments: Vec<u8>,
+}
+
+impl PairedSlots {
+    /// The argument bytes as the dock sent them, for diagnostics.
+    pub fn raw(&self) -> &[u8] {
+        &self.arguments
+    }
+
+    /// Product id of the mouse in slot 1, whether or not it is in range; `None` when the slot
+    /// is empty or the dock has no slots.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidResponse`] when the reply is shorter than its slot count says.
+    pub fn pid(&self) -> Result<Option<u16>> {
+        let Some((&count, slots)) = self.arguments.split_first() else {
+            return Err(Error::InvalidResponse("empty paired slots reply"));
+        };
+        if slots.len() < usize::from(count) * SLOT_LEN {
+            return Err(Error::InvalidResponse("paired slots reply is too short"));
+        }
+        let first = match count {
+            0 => None,
+            _ => slots.first_chunk::<SLOT_LEN>(),
+        };
+        let Some(&[_, high, low]) = first else {
+            return Ok(None);
+        };
+        let pid = u16::from_be_bytes([high, low]);
+        Ok((pid != EMPTY_SLOT).then_some(pid))
+    }
+}
+
 /// One USB interface of a mouse, known from the catalog and reachable through one or more
 /// HID collections.
 #[derive(Debug)]
 pub struct Endpoint {
     entry: &'static Entry,
     path: String,
+    /// Product id of the mouse paired to this receiver, when the receiver reports it.
+    paired_pid: Option<u16>,
     transports: Vec<Box<dyn Transport>>,
     /// Index of the transport that answered last; tried first next time.
     active: AtomicUsize,
@@ -85,6 +136,7 @@ impl Endpoint {
         Self {
             entry,
             path,
+            paired_pid: None,
             transports,
             active: AtomicUsize::new(0),
             retry_delay: RETRY_DELAY,
@@ -114,6 +166,28 @@ impl Endpoint {
     /// OS path of the endpoint, unique per endpoint and stable while it stays plugged in.
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    /// Product id of the mouse paired to this receiver, as discovery last read it. Always
+    /// `None` for an entry without `paired_pid` support.
+    pub fn paired_pid(&self) -> Option<u16> {
+        self.paired_pid
+    }
+
+    pub(crate) fn set_paired_pid(&mut self, pid: Option<u16>) {
+        self.paired_pid = pid;
+    }
+
+    /// Model name of the mouse behind this endpoint, without the connection suffix. For a
+    /// receiver that reports its paired mouse, the name of that mouse, or `Unknown Razer mouse`.
+    pub fn model(&self) -> &'static str {
+        match self.entry.paired_pid {
+            Support::Unsupported => self.entry.model_name(),
+            Support::Query => self
+                .paired_pid
+                .and_then(catalog::find)
+                .map_or(UNKNOWN_MODEL, Entry::model_name),
+        }
     }
 
     /// Reads the battery level and, where the model supports it, the charging state.
@@ -156,6 +230,24 @@ impl Endpoint {
         let response = self.query(Command::SERIAL, tid)?;
         parse_serial(&response.arguments[..usize::from(Command::SERIAL.size)])
             .ok_or(Error::InvalidResponse("malformed serial number"))
+    }
+
+    /// Asks a mouse dock which mice are paired to it. The dock answers itself, so this works
+    /// while the mouse sleeps.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotSupported`] when the catalog says the endpoint is not such a receiver, and the
+    /// errors of [`Endpoint::battery`] otherwise.
+    pub fn paired_slots(&self) -> Result<PairedSlots> {
+        if self.entry.paired_pid == Support::Unsupported {
+            return Err(Error::NotSupported);
+        }
+        let response = self.query(Command::PAIRED_SLOTS, PAIRED_SLOTS_TID)?;
+        let size = usize::from(response.data_size).min(ARGUMENTS_LEN);
+        Ok(PairedSlots {
+            arguments: response.arguments[..size].to_vec(),
+        })
     }
 
     /// Sends `command` until the mouse answers with success, retrying like openrazer while it is
@@ -271,11 +363,21 @@ fn parse_serial(arguments: &[u8]) -> Option<String> {
 mod tests {
     use super::*;
     use crate::catalog;
-    use crate::report::fixtures::SERIAL_ARGUMENTS;
+    use crate::report::fixtures::{DOCK_PAIRED, DOCK_UNPAIRED, SERIAL_ARGUMENTS};
     use crate::transport::mock::{Behavior, MockTransport};
 
     /// `DeathAdder` V4 Pro, wired: tid 0x1f, charging and serial supported.
     const WIRED_PID: u16 = 0x00BE;
+    /// Mouse Dock Pro, the dock of the captured replies.
+    const DOCK_PID: u16 = 0x00A4;
+
+    fn dock(paired_slots: [u8; REPORT_LEN]) -> Endpoint {
+        let behavior = Behavior {
+            paired_slots: Some(paired_slots),
+            ..Behavior::default()
+        };
+        endpoint(DOCK_PID, vec![mock(behavior)])
+    }
 
     fn endpoint(pid: u16, transports: Vec<Box<dyn Transport>>) -> Endpoint {
         let entry = catalog::find(pid).expect("pid is in the catalog");
@@ -315,6 +417,45 @@ mod tests {
         assert_eq!(parse_serial(b"abc123"), None);
         assert_eq!(parse_serial(b"AB-12"), None);
         assert_eq!(parse_serial(&[0xC3, 0xA9]), None);
+    }
+
+    #[test]
+    fn reads_the_paired_mouse_from_a_captured_dock_reply() {
+        let slots = dock(DOCK_PAIRED).paired_slots().unwrap();
+        assert_eq!(slots.pid().unwrap(), Some(0x00AB));
+        assert_eq!(slots.raw()[..7], [0x02, 0x01, 0x00, 0xab, 0x00, 0xff, 0xff]);
+    }
+
+    #[test]
+    fn empty_first_slot_has_no_paired_mouse() {
+        let slots = dock(DOCK_UNPAIRED).paired_slots().unwrap();
+        assert_eq!(slots.pid().unwrap(), None);
+    }
+
+    #[test]
+    fn rejects_a_reply_shorter_than_its_slot_count() {
+        let full = dock(DOCK_PAIRED).paired_slots().unwrap();
+        let cut = PairedSlots {
+            arguments: full.raw()[..=SLOT_LEN].to_vec(),
+        };
+        assert!(matches!(cut.pid(), Err(Error::InvalidResponse(_))));
+    }
+
+    #[test]
+    fn only_docks_are_asked_for_paired_slots() {
+        let endpoint = endpoint(WIRED_PID, vec![mock(Behavior::default())]);
+        assert!(matches!(endpoint.paired_slots(), Err(Error::NotSupported)));
+        assert_eq!(endpoint.model(), "Razer DeathAdder V4 Pro");
+    }
+
+    #[test]
+    fn dock_model_is_the_paired_mouse_or_unknown() {
+        let mut endpoint = dock(DOCK_PAIRED);
+        assert_eq!(endpoint.model(), UNKNOWN_MODEL);
+        endpoint.set_paired_pid(Some(0x00AB));
+        assert_eq!(endpoint.model(), "Razer Basilisk V3 Pro");
+        endpoint.set_paired_pid(Some(0xFFFE));
+        assert_eq!(endpoint.model(), UNKNOWN_MODEL);
     }
 
     #[test]

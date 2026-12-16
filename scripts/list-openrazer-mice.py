@@ -88,6 +88,8 @@ def list_mice(root):
             "charging": charging(created, status.get(define, status.get("default")), tid),
             "serial": "query" if isinstance(serial.get(define), int) else "unsupported",
             "serial_tid": serial[define] if isinstance(serial.get(define), int) and serial[define] != tid else None,
+            # openrazer drives a mouse only on its own product id, never through a dock.
+            "paired_pid": "unsupported",
         })
     return sorted(mice, key=lambda m: m["pid"])
 
@@ -177,7 +179,7 @@ def name_from_define(define):
 
 
 def print_table(mice):
-    columns = ("pid", "name", "tid", "interface", "wait_us", "charging", "serial")
+    columns = ("pid", "name", "tid", "interface", "wait_us", "charging", "serial", "paired_pid")
     rows = [[cell(m, c) for c in columns] for m in mice]
     widths = [max(len(c), *(len(r[i]) for r in rows)) for i, c in enumerate(columns)]
     for row in [list(columns), *rows]:
