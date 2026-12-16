@@ -4,7 +4,7 @@
 GitHub generates notes only from pull requests, and releases here are made from commits pushed
 straight to master. This groups the commits since the previous release, the nearest earlier `v*`
 tag that is not a pre-release, by their Conventional Commits type into sections, each line with
-its author and a link, then lists the authors whose first commit is in the release. Types that
+its author and a link, then lists the people whose first commit is in the release. Types that
 mean nothing to a user are left out; the Full Changelog link still shows them. Logins come from
 the GitHub API through `gh`. The release workflow publishes this text; run it locally to preview
 the notes of a tag that is already pushed.
@@ -74,7 +74,7 @@ def main():
         if email not in authors:
             code, login = run("gh", "api", f"repos/{repository}/commits/{sha}", "--jq", ".author.login // empty")
             authors[email] = f"@{login}" if code == 0 and login else name
-            if email not in known:
+            if email not in known and not name.endswith("[bot]"):
                 newcomers.append((authors[email], sha))
         section, text = classify(subject, body)
         if section:

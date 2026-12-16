@@ -59,6 +59,8 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 pwsh scripts/windows/build-installer.ps1   # portable exe + installer in dist/, needs Inno Setup 6
 cargo build --profile profiling --features razer-battery-report/profile-with-tracy-ondemand
+actionlint                                 # after a change in .github/
+zizmor .github/workflows                   # after a change in .github/
 ```
 
 Profiling builds connect to the Tracy profiler v0.14.1, the version `tracy-client` speaks. Run
@@ -108,29 +110,17 @@ checked by hand on a real mouse; say which mouse and which connection you tested
 ## Commits
 
 Conventional Commits: `type(scope): description`, imperative, lowercase, no trailing period, no
-body. Scopes: `hid`, `catalog`, `tray`, `cli`, `config`, `ci`. The maintainer commits straight
-to `master`; pull requests are squash-merged, so the PR title becomes the commit subject and
+body. Scopes: `hid`, `catalog`, `tray`, `cli`, `config`, `ci`, `deps`. The maintainer commits
+straight to `master`; pull requests are squash-merged, so the PR title becomes the commit subject and
 follows the same format. Release notes (`scripts/release-notes.py`) group the commit subjects
 since the previous release by type: breaking changes, `feat`, `fix`, then the rest, leaving out
 `build`, `chore`, `ci`, `style` and `test`. A subject reads as a line a user understands. There is no hand-written changelog and no hand-written release notes.
 
 ## Releases
 
-Both crates share one version, `[workspace.package] version` in the root `Cargo.toml`. Releases
-are made straight on `master`, without a pull request:
-
-1. Check that the tree is clean, `master` is up to date with `origin` and CI passed on its last
-   commit.
-2. Pick the version from the commit subjects since the last `v*` tag: a breaking change (`!` or
-   `BREAKING CHANGE`) bumps major, any `feat` bumps minor, otherwise patch.
-3. Set the version, run `cargo check` so `Cargo.lock` follows, commit `chore: release X.Y.Z`.
-4. Tag `vX.Y.Z` and push the commit and the tag. The maintainer's git signs tags, so an agent
-   stops after step 3 and hands over `git tag vX.Y.Z -m vX.Y.Z` and
-   `git push origin master vX.Y.Z` instead of running them.
-
-The release workflow checks the tag against the version, builds the exe and installer and
-publishes the release with the notes from `scripts/release-notes.py`; a tag with `-` is a
-pre-release.
+Before you make a release, read `docs/releasing.md`. The release tag is signed with the
+maintainer's key, so an agent stops after the `cz bump --dry-run` preview and hands over the
+remaining commands.
 
 ## Pull requests
 

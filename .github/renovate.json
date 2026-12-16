@@ -1,0 +1,23 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "One weekly pull request with every compatible crate update, merged once its checks pass. The Dependency Dashboard issue lets the maintainer request it before Monday. The rust-toolchain manager is on only so Renovate runs the pinned cargo.",
+  "enabledManagers": ["cargo", "rust-toolchain"],
+  "dependencyDashboard": { "enabled": true },
+  "semanticCommits": "enabled",
+  "semanticCommitType": "build",
+  "semanticCommitScope": "deps",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["on monday"],
+    "automerge": true,
+    "automergeStrategy": "squash",
+    "platformAutomerge": false
+  },
+  "packageRules": [
+    {
+      "description": "Leave Cargo.toml and the toolchain to the maintainer",
+      "matchUpdateTypes": ["major", "minor", "patch", "pin", "digest", "pinDigest", "rollback", "replacement", "bump"],
+      "enabled": false
+    }
+  ]
+}

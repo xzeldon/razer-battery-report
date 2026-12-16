@@ -1,0 +1,7 @@
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "cargo"
+version_scheme = "semver"
+tag_format = "v$version"
+bump_message = "chore: release $new_version"
+gpg_sign = true

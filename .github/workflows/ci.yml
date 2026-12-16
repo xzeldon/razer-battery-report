@@ -1,10 +1,11 @@
 name: CI
 
-# A manual run ignores `paths` and always builds; its exe is attached for testing a branch.
+# A manual run ignores `paths`. Pull requests skip the release build; a manual run on a branch
+# builds it and attaches the exe for testing.
 on:
   push:
     branches: [master]
-    paths:
+    paths: &paths
       - "crates/**"
       - "assets/**"
       - Cargo.toml
@@ -12,10 +13,13 @@ on:
       - rust-toolchain.toml
       - rustfmt.toml
       - .github/workflows/ci.yml
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
@@ -38,12 +42,15 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy --workspace --all-targets --no-default-features --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked --package razer-battery-report
+      - if: github.event_name != 'pull_request'
+        run: cargo build --release --locked --package razer-battery-report
       - name: Short sha
+        if: github.event_name != 'pull_request'
         id: sha
         shell: bash
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: razer-battery-report-${{ steps.sha.outputs.short }}-x86_64-pc-windows-msvc
           path: target/release/razer-battery-report.exe
