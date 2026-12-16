@@ -70,18 +70,24 @@ PR.
 
 ## Commits and pull requests
 
-Conventional Commits: `type(scope): description`, imperative, lowercase, no trailing period, no
-body. Scopes: `hid`, `catalog`, `tray`, `cli`, `config`, `ci`, `deps`. Pull requests are
+Conventional Commits: `type(scope): description`, imperative, lowercase, no trailing period.
+Scopes: `hid`, `catalog`, `tray`, `cli`, `config`, `ci`, `deps`. Pull requests are
 squash-merged, so the PR title follows the same format. Commit subjects become the release
 notes, so a subject reads as a line a user understands.
 
-A PR body is one heading and one list, nothing else:
+A commit has a body only when a reader of the diff would miss the reason or an important
+consequence, at most 4 lines. Link the issue that a commit or PR works on with a trailer:
+`Closes #N` when it completes the issue, `Refs #N` otherwise.
+
+A PR body is one heading, one list and the issue trailers:
 
 ```markdown
 ## Summary
 
 - add razer viper v3 pro to the device catalog
 - keep showing the last battery level while the mouse sleeps
+
+Closes #12
 ```
 
 Bullets are lowercase, imperative, one line each, and describe behaviour rather than files.
