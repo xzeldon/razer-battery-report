@@ -188,6 +188,16 @@ lightning bolt or the "fully charged" notification.
 The list comes from [openrazer](https://github.com/openrazer/openrazer). If your mouse is not in
 the list, see [Adding a mouse](CONTRIBUTING.md#adding-a-mouse).
 
+### Mouse docks
+
+A mouse dock is also a receiver. Connect the mouse to the dock, and the app shows the mouse on
+the dock by its model name, for example Razer Basilisk V4 Pro.
+
+| Dock | Receiver |
+| --- | --- |
+| Razer Mouse Dock Pro | 00A4 |
+| Razer Mouse Dock V2 Pro | 00F1 |
+
 ## Questions
 
 <details>
