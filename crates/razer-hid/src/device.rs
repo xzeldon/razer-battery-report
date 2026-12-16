@@ -272,7 +272,18 @@ impl Endpoint {
                 || response.command_class != request.command_class
                 || response.command_id != request.command_id
             {
-                log::debug!("hid: {} answered another request", self.entry.name);
+                log::debug!(
+                    "hid: {} answered {:#04x}/{:#04x} (tid {:#04x}, {:?}, packets {}) to {:#04x}/{:#04x} (tid {:#04x})",
+                    self.entry.name,
+                    response.command_class,
+                    response.command_id,
+                    response.transaction_id,
+                    response.status,
+                    response.remaining_packets,
+                    request.command_class,
+                    request.command_id,
+                    request.transaction_id
+                );
                 garbled = Some(Error::InvalidResponse("response does not match request"));
                 continue;
             }
