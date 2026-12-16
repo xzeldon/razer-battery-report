@@ -11,7 +11,8 @@ edition.workspace = true
 default = ["self-update"]
 # Checks GitHub for new releases and installs them from the tray; packagers turn it off.
 self-update = ["dep:ureq", "dep:semver", "dep:sha2", "dep:self-replace", "dep:tauri-winrt-notification"]
-# Tracy profiling, never in releases; collects data from start-up on. Listens on localhost only.
+# Tracy profiling, never in releases: Tracy's C++ part is BSD-3-Clause, which about.toml does not
+# accept. Collects data from start-up on. Listens on localhost only.
 profile-with-tracy = ["dep:tracy-client", "tracy-client/default", "tracy-client/only-localhost"]
 # Collects data only while the Tracy profiler is connected.
 profile-with-tracy-ondemand = ["profile-with-tracy", "tracy-client/ondemand"]

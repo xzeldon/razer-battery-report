@@ -9,8 +9,8 @@ Shows the battery level of your wireless Razer mouse in the Windows system tray.
 [![License](https://img.shields.io/github/license/xzeldon/razer-battery-report)](LICENSE)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/tray-dark.svg">
-  <img src="docs/tray-light.svg" alt="Left: the tray icon with the tooltip Razer DeathAdder V4 Pro: 55%. Right: the tray menu." width="788">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/tray-dark.svg">
+  <img src="assets/readme/tray-light.svg" alt="Left: the tray icon with the tooltip Razer DeathAdder V4 Pro: 55%. Right: the tray menu." width="788">
 </picture>
 
 </div>

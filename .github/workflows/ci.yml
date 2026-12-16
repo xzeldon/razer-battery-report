@@ -7,7 +7,7 @@ on:
     branches: [master]
     paths: &paths
       - "crates/**"
-      - "assets/**"
+      - "assets/icons/**"
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml

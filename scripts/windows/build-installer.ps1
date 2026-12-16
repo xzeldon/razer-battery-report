@@ -1,5 +1,5 @@
 # Builds the release exe and the Inno Setup installer into dist/: the portable exe and the setup,
-# both named after the version in Cargo.toml.
+# both named after the version in Cargo.toml. Needs Inno Setup 6.
 #
 #     pwsh scripts/windows/build-installer.ps1 [-Notices THIRD-PARTY.md]
 #
