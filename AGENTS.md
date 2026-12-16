@@ -110,40 +110,17 @@ checked by hand on a real mouse; say which mouse and which connection you tested
 ## Commits
 
 Conventional Commits: `type(scope): description`, imperative, lowercase, no trailing period, no
-body. Scopes: `hid`, `catalog`, `tray`, `cli`, `config`, `ci`. The maintainer commits straight
-to `master`; pull requests are squash-merged, so the PR title becomes the commit subject and
+body. Scopes: `hid`, `catalog`, `tray`, `cli`, `config`, `ci`, `deps`. The maintainer commits
+straight to `master`; pull requests are squash-merged, so the PR title becomes the commit subject and
 follows the same format. Release notes (`scripts/release-notes.py`) group the commit subjects
 since the previous release by type: breaking changes, `feat`, `fix`, then the rest, leaving out
 `build`, `chore`, `ci`, `style` and `test`. A subject reads as a line a user understands. There is no hand-written changelog and no hand-written release notes.
 
 ## Releases
 
-Both crates share one version, `[workspace.package] version` in the root `Cargo.toml`. Releases
-are made straight on `master`, without a pull request, with Commitizen (`.cz.toml`):
-
-1. Check that the tree is clean, `master` is up to date with `origin` and CI passed on its last
-   commit. Check that `git config commit.gpgsign` is `true`.
-2. Preview the version: `uvx --from commitizen==4.20.1 cz bump --dry-run`. Commitizen picks it from
-   the commit subjects since the last tag: a breaking change bumps major, `feat` minor, `fix`,
-   `perf` and `refactor` patch. It refuses a release of other types alone, such as dependency
-   updates; add `--increment PATCH` to release them.
-3. Run the same command without `--dry-run`. It sets the version, commits `chore: release X.Y.Z`
-   with every uncommitted change to a tracked file, and signs the tag `vX.Y.Z`.
-4. Push both: `git push --atomic --follow-tags origin master`.
-
-The tag is signed with the maintainer's key, so an agent stops after step 2 and hands over the
-commands of steps 3 and 4.
-
-The release workflow checks the tag against the version, builds the exe and installer and
-publishes the release with the notes from `scripts/release-notes.py`; a tag with `-` is a
-pre-release.
-
-## Dependencies
-
-Renovate (`.github/renovate.json`) opens one pull request a week that updates `Cargo.lock` to the
-newest compatible versions, security fixes included, and merges it once its checks pass.
-Requirements in `Cargo.toml` are raised by hand. To get that pull request before Monday, tick
-it under "Awaiting Schedule" in the Dependency Dashboard issue that Renovate keeps.
+Before you make a release, read `docs/releasing.md`. The release tag is signed with the
+maintainer's key, so an agent stops after the `cz bump --dry-run` preview and hands over the
+remaining commands.
 
 ## Pull requests
 
