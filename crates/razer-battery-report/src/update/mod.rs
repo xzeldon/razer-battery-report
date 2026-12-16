@@ -363,7 +363,7 @@ impl Updater {
             .available
             .as_ref()
             .map(|available| available.version.clone());
-        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        let dir = file.parent().map_or_default(Path::to_path_buf);
         let handoff = match self.kind {
             InstallKind::Installer => {
                 self.state.pending = version;

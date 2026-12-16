@@ -21,8 +21,7 @@ impl DeviceKey {
             None => device
                 .endpoints()
                 .first()
-                .map(Endpoint::path)
-                .unwrap_or_default()
+                .map_or_default(Endpoint::path)
                 .to_owned(),
         };
         Self(key)
