@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::catalog::{self, Entry};
+use crate::catalog::{self, Entry, Support};
 use crate::device::{Battery, Endpoint};
 use crate::error::{Error, Result};
 use crate::transport::{Bus, Collection, Transport};
@@ -23,7 +23,7 @@ pub struct Device {
 impl Device {
     /// Model name without the connection suffix, for example `Razer Viper Ultimate`.
     pub fn model(&self) -> &'static str {
-        self.endpoints[0].entry().model_name()
+        self.endpoints[0].model()
     }
 
     /// The serial number the mouse reports over the protocol, if it has a readable one.
@@ -68,16 +68,40 @@ enum Identity {
 
 /// The protocol serial of every endpoint that answered, keyed by endpoint path, so the mouse is
 /// asked once. Failed reads are not remembered: a sleeping mouse is asked again on every scan,
-/// which is cheap, and gets its serial the first time it answers.
+/// which is cheap, and gets its serial the first time it answers. For a mouse dock the cache
+/// also keeps the paired product id and drops the serial when that id changes. A mouse swapped
+/// for another of the same model keeps the old serial until the dock reconnects or the app
+/// restarts.
 #[derive(Debug, Default)]
 pub(crate) struct SerialCache {
     serials: HashMap<String, String>,
+    paired: HashMap<String, Option<u16>>,
 }
 
 impl SerialCache {
     /// Forgets the endpoints that are not in `paths` any more.
     fn retain_paths(&mut self, paths: &HashSet<String>) {
         self.serials.retain(|path, _| paths.contains(path));
+        self.paired.retain(|path, _| paths.contains(path));
+    }
+
+    /// Asks a mouse dock which mouse is paired, on every scan, and stores the answer in
+    /// `endpoint`. When the mouse changed, the cached serial belonged to the old one and is
+    /// dropped. A dock that does not answer keeps the last mouse it reported.
+    fn refresh_paired(&mut self, endpoint: &mut Endpoint) {
+        if endpoint.entry().paired_pid == Support::Unsupported {
+            return;
+        }
+        let path = endpoint.path().to_owned();
+        match endpoint.paired_slots().and_then(|slots| slots.pid()) {
+            Ok(pid) => {
+                if self.paired.insert(path.clone(), pid) != Some(pid) {
+                    self.serials.remove(&path);
+                }
+            }
+            Err(error) => log::debug!("hid: no paired mouse from {}: {error}", endpoint.name()),
+        }
+        endpoint.set_paired_pid(self.paired.get(&path).copied().flatten());
     }
 
     /// The identity of `endpoint`, read from the mouse only when its serial is not cached.
@@ -109,7 +133,8 @@ pub(crate) fn discover(bus: &dyn Bus, cache: &mut SerialCache) -> Result<Vec<Dev
 
     let mut order: Vec<Identity> = Vec::new();
     let mut groups: HashMap<Identity, Vec<Endpoint>> = HashMap::new();
-    for endpoint in endpoints {
+    for mut endpoint in endpoints {
+        cache.refresh_paired(&mut endpoint);
         let identity = cache.identity(&endpoint);
         if !groups.contains_key(&identity) {
             order.push(identity.clone());
@@ -208,10 +233,17 @@ fn interface_key(path: &str) -> String {
 mod tests {
     use super::*;
     use crate::catalog::Link;
+    use crate::report::REPORT_LEN;
+    use crate::report::fixtures::{DOCK_PAIRED, DOCK_UNPAIRED};
     use crate::transport::mock::{Behavior, MockBus};
 
     const WIRED: u16 = 0x00BE;
     const DONGLE: u16 = 0x00BF;
+    /// Mouse Dock Pro and the Basilisk V3 Pro on its cable, as in the captured dock replies.
+    const DOCK: u16 = 0x00A4;
+    const BASILISK_WIRED: u16 = 0x00AA;
+    /// The serial the Basilisk V3 Pro reported through the dock in the captures.
+    const BASILISK_SERIAL: &str = "PM2346H26300075";
     const MOUSE: (u16, u16) = MOUSE_USAGE;
     const OTHER: (u16, u16) = (0xFF00, 0x0001);
     const COLLECTION_PATH: &str = "\\\\?\\hid#vid_1532&pid_00be&mi_00&col0";
@@ -219,6 +251,14 @@ mod tests {
     fn with_serial(serial: &'static str) -> Behavior {
         Behavior {
             serial: Some(serial),
+            ..Behavior::default()
+        }
+    }
+
+    fn docked(serial: Option<&'static str>, paired_slots: [u8; REPORT_LEN]) -> Behavior {
+        Behavior {
+            serial,
+            paired_slots: Some(paired_slots),
             ..Behavior::default()
         }
     }
@@ -342,6 +382,91 @@ mod tests {
         let devices = discover(&bus, &mut cache).unwrap();
         assert_eq!(bus.serial_requests(), 2);
         assert_eq!(devices[0].serial(), Some("PM2"));
+    }
+
+    #[test]
+    fn dock_shows_the_paired_mouse() {
+        let mut bus = MockBus::default();
+        bus.add(
+            "dock",
+            DOCK,
+            MOUSE,
+            docked(Some(BASILISK_SERIAL), DOCK_PAIRED),
+        );
+        let devices = discover(&bus, &mut SerialCache::default()).unwrap();
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].model(), "Razer Basilisk V3 Pro");
+        assert_eq!(devices[0].endpoints()[0].paired_pid(), Some(0x00AB));
+        assert!(devices[0].battery().is_ok());
+    }
+
+    #[test]
+    fn dock_without_a_known_mouse_still_reads_the_battery() {
+        let mut bus = MockBus::default();
+        bus.add("empty", DOCK, MOUSE, docked(None, DOCK_UNPAIRED));
+        bus.add("silent", DOCK, MOUSE, Behavior::default());
+        let devices = discover(&bus, &mut SerialCache::default()).unwrap();
+        assert_eq!(devices.len(), 2);
+        for device in &devices {
+            assert_eq!(device.model(), "Unknown Razer mouse");
+            assert!(device.battery().is_ok());
+        }
+    }
+
+    #[test]
+    fn mouse_on_its_cable_and_on_the_dock_is_one_device() {
+        let mut bus = MockBus::default();
+        bus.add(
+            "dock",
+            DOCK,
+            MOUSE,
+            docked(Some(BASILISK_SERIAL), DOCK_PAIRED),
+        );
+        bus.add("cable", BASILISK_WIRED, MOUSE, with_serial(BASILISK_SERIAL));
+        let devices = discover(&bus, &mut SerialCache::default()).unwrap();
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].model(), "Razer Basilisk V3 Pro");
+        let links: Vec<Link> = devices[0].endpoints().iter().map(Endpoint::link).collect();
+        assert_eq!(links, [Link::Wired, Link::Dongle]);
+    }
+
+    #[test]
+    fn another_paired_mouse_drops_the_cached_serial() {
+        let mut bus = MockBus::default();
+        bus.add(
+            "dock",
+            DOCK,
+            MOUSE,
+            docked(Some(BASILISK_SERIAL), DOCK_PAIRED),
+        );
+        let mut cache = SerialCache::default();
+        discover(&bus, &mut cache).unwrap();
+        discover(&bus, &mut cache).unwrap();
+        assert_eq!(bus.serial_requests(), 1);
+
+        bus.set_behavior("dock", docked(Some("PM2"), DOCK_UNPAIRED));
+        let devices = discover(&bus, &mut cache).unwrap();
+        assert_eq!(bus.serial_requests(), 2);
+        assert_eq!(devices[0].serial(), Some("PM2"));
+        assert_eq!(devices[0].model(), "Unknown Razer mouse");
+    }
+
+    #[test]
+    fn dock_that_stops_answering_keeps_the_last_mouse() {
+        let mut bus = MockBus::default();
+        bus.add(
+            "dock",
+            DOCK,
+            MOUSE,
+            docked(Some(BASILISK_SERIAL), DOCK_PAIRED),
+        );
+        let mut cache = SerialCache::default();
+        discover(&bus, &mut cache).unwrap();
+
+        bus.set_behavior("dock", with_serial(BASILISK_SERIAL));
+        let devices = discover(&bus, &mut cache).unwrap();
+        assert_eq!(devices[0].model(), "Razer Basilisk V3 Pro");
+        assert_eq!(bus.serial_requests(), 1);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 use anyhow::Context as _;
 use clap::{Parser, Subcommand};
-use razer_hid::{Battery, Device, Error, Hid, Link};
+use razer_hid::{Battery, Device, Endpoint, Error, Hid, Link, Support};
 use serde::Serialize;
 
 use crate::cleanup;
@@ -122,11 +122,34 @@ pub fn diagnose(config: &Config) -> String {
                         link_text(endpoint.link()),
                         endpoint.path(),
                     ));
+                    if endpoint.entry().paired_pid == Support::Query {
+                        lines.push(format!("    {}", paired_slots_text(endpoint)));
+                    }
                 }
             }
         }
     }
     lines.join("\n")
+}
+
+/// What a mouse dock says about its paired mice: the product id in slot 1 and the raw reply, so
+/// a bug report shows the reply even when it cannot be parsed.
+fn paired_slots_text(endpoint: &Endpoint) -> String {
+    let slots = match endpoint.paired_slots() {
+        Ok(slots) => slots,
+        Err(error) => return format!("paired slots: error: {error}"),
+    };
+    let pid = match slots.pid() {
+        Ok(Some(pid)) => pid_text(pid),
+        Ok(None) => "none".to_owned(),
+        Err(error) => format!("error: {error}"),
+    };
+    let raw: Vec<String> = slots
+        .raw()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("paired slots: pid={pid} raw={}", raw.join(" "))
 }
 
 fn status(json: bool) -> anyhow::Result<()> {

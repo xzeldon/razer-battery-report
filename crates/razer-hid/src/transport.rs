@@ -124,6 +124,7 @@ pub(crate) mod mock {
     use std::sync::{Arc, Mutex, PoisonError};
 
     use super::{Bus, Collection, Transport};
+    use crate::catalog;
     use crate::error::{Error, Result};
     use crate::report::{CRC_INDEX, Command, REPORT_LEN, Report, Status};
 
@@ -144,6 +145,9 @@ pub(crate) mod mock {
         pub bad_checksums: usize,
         /// Number of answers to another command before answering normally.
         pub mismatches: usize,
+        /// A captured dock reply whose size and arguments answer the paired slots command;
+        /// `None` answers "not supported".
+        pub paired_slots: Option<[u8; REPORT_LEN]>,
     }
 
     impl Default for Behavior {
@@ -156,6 +160,7 @@ pub(crate) mod mock {
                 statuses: Vec::new(),
                 bad_checksums: 0,
                 mismatches: 0,
+                paired_slots: None,
             }
         }
     }
@@ -208,6 +213,15 @@ pub(crate) mod mock {
                     }
                     None => response.status = Status::NotSupported,
                 }
+            } else if command == (Command::PAIRED_SLOTS.class, Command::PAIRED_SLOTS.id) {
+                match behavior.paired_slots {
+                    Some(captured) => {
+                        let captured = Report::decode(&captured)?;
+                        response.data_size = captured.data_size;
+                        response.arguments = captured.arguments;
+                    }
+                    None => response.status = Status::NotSupported,
+                }
             }
             if !behavior.statuses.is_empty() {
                 response.status = behavior.statuses.remove(0);
@@ -242,12 +256,13 @@ pub(crate) mod mock {
     }
 
     impl MockBus {
-        /// Adds a collection of the given product id and usage pair.
+        /// Adds a collection of the given product id and usage pair on the interface the
+        /// catalog names for it.
         pub fn add(&mut self, path: &str, pid: u16, usage: (u16, u16), behavior: Behavior) {
             let collection = Collection {
                 path: path.to_owned(),
                 pid,
-                interface: 0,
+                interface: catalog::find(pid).map_or(0, |entry| i32::from(entry.interface)),
                 usage_page: usage.0,
                 usage: usage.1,
             };
