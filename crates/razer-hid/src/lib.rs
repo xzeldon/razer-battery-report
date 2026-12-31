@@ -24,7 +24,7 @@ use std::sync::{Mutex, PoisonError};
 use hidapi::HidApi;
 
 pub use catalog::{Entry, Link, Support};
-pub use device::{Battery, Endpoint, Percent, PercentOutOfRange};
+pub use device::{Battery, Endpoint, PairedSlots, Percent, PercentOutOfRange};
 pub use discovery::Device;
 pub use error::{Error, Result};
 
